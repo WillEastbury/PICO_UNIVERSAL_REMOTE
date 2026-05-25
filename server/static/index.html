@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hisense IR Remote</title>
+  <title>Universal IR Remote</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -207,6 +207,44 @@
     }
     .user-badge span { color: #aaa; }
 
+    .remote-picker {
+      display: grid;
+      gap: 4px;
+      background: #1b1b1b;
+      border: 1px solid #2d2d2d;
+      border-radius: 14px;
+      padding: 10px 12px;
+      box-shadow: inset 0 1px 0 #ffffff0d;
+    }
+    .remote-picker label {
+      font-size: 0.62rem;
+      color: #777;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+    .remote-picker select {
+      width: 100%;
+      min-height: 38px;
+      background: #252525;
+      border: 1px solid #3a3a3a;
+      border-radius: 10px;
+      color: #eee;
+      padding: 7px 10px;
+      font-size: 0.9rem;
+    }
+    .remote-description {
+      min-height: 1rem;
+      color: #777;
+      font-size: 0.72rem;
+      line-height: 1.3;
+    }
+    .remote-placeholder {
+      color: #666;
+      padding: 20px 0;
+      text-align: center;
+      font-size: 0.85rem;
+    }
+
     /* ── Status pill in remote header ────────────────────────────── */
     .remote-title {
       display: flex;
@@ -384,8 +422,8 @@
 
 <!-- ── Login ──────────────────────────────────────────────────────── -->
 <div id="login-screen">
-  <h1>📺 Hisense Remote</h1>
-  <p>Sign in with Google to control your TV</p>
+  <h1>📺 Universal Remote</h1>
+  <p>Sign in with Google to control your IR devices</p>
   <a href="/auth/login" class="google-btn">
     <!-- Google "G" logo SVG -->
     <svg viewBox="0 0 48 48"><path fill="#4285F4" d="M47.5 24.5c0-1.6-.1-3.1-.4-4.6H24v8.7h13.2c-.6 3-2.3 5.5-5 7.2v6h8.1c4.7-4.3 7.2-10.7 7.2-17.3z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-8.1-6c-2.1 1.4-4.8 2.3-7.8 2.3-6 0-11.1-4-12.9-9.5H2.7v6.2C6.7 42.9 14.8 48 24 48z"/><path fill="#FBBC05" d="M11.1 29c-.5-1.4-.7-2.9-.7-4.5s.3-3.1.7-4.5v-6.2H2.7C1 17.3 0 20.5 0 24s1 6.7 2.7 9.2l8.4-4.2z"/><path fill="#EA4335" d="M24 9.5c3.4 0 6.4 1.2 8.8 3.4l6.6-6.6C35.9 2.5 30.5 0 24 0 14.8 0 6.7 5.1 2.7 12.8l8.4 6.2C12.9 13.5 18 9.5 24 9.5z"/></svg>
@@ -396,124 +434,25 @@
 <!-- ── Remote ──────────────────────────────────────────────────────── -->
 <div id="remote-screen">
   <div class="user-badge">Signed in as <span id="user-email"></span></div>
+  <div class="remote-picker">
+    <label for="remote-select">Remote</label>
+    <select id="remote-select" disabled>
+      <option>Loading remotes...</option>
+    </select>
+    <div class="remote-description" id="remote-description"></div>
+  </div>
 
   <div class="remote">
     <div class="remote-title">
-      <span>Hisense</span>
+      <span id="remote-title">Remote</span>
       <button class="status-pill" id="status-pill" title="Show status">
         <span class="pill-led" id="pill-led"></span>
         <span id="pill-text">status</span>
       </button>
     </div>
 
-    <!-- Row 1: Power / Source / Mute -->
-    <div class="row spread">
-      <button class="btn red"  data-cmd="power">Power</button>
-      <button class="btn dark wide" data-cmd="source">Source</button>
-      <button class="btn dark" data-cmd="mute">🔇</button>
-    </div>
-
-    <hr class="divider" />
-
-    <!-- Row 2a: Streaming shortcuts -->
-    <div class="stream-row">
-      <button class="stream-btn netflix" data-cmd="netflix">NETFLIX</button>
-      <button class="stream-btn amazon"  data-cmd="prime">prime</button>
-      <button class="stream-btn youtube" data-cmd="youtube">▶ YouTube</button>
-    </div>
-
-    <!-- Row 2b: UK streaming shortcuts -->
-    <div class="stream-row">
-      <button class="stream-btn disney"  data-cmd="disney">Disney+</button>
-      <button class="stream-btn nowtv"   data-cmd="nowtv">NOW</button>
-      <button class="stream-btn freely"  data-cmd="freely">Freely</button>
-    </div>
-
-    <!-- Row 2c: Other launchers -->
-    <div class="stream-row">
-      <button class="stream-btn vidaa"   data-cmd="vidaa">VIDAA</button>
-      <button class="stream-btn apps"    data-cmd="apps">Apps</button>
-      <button class="stream-btn heart"   data-cmd="heart">♥ Fav</button>
-    </div>
-
-    <div class="stream-row two">
-      <button class="stream-btn kid"     data-cmd="kid">KID</button>
-      <button class="stream-btn rakuten" data-cmd="rakuten">Rakuten</button>
-    </div>
-
-    <hr class="divider" />
-
-    <!-- Row 3: Vol / Ch -->
-    <div class="control-grid">
-      <div class="stack">
-        <button class="btn blue" data-cmd="vol_up">VOL+</button>
-        <button class="btn blue" data-cmd="vol_down">VOL−</button>
-      </div>
-      <div class="stack">
-        <button class="btn dark" data-cmd="ch_up">CH+</button>
-        <button class="btn dark" data-cmd="ch_down">CH−</button>
-      </div>
-    </div>
-
-    <hr class="divider" />
-
-    <!-- Row 4: D-pad -->
-    <div class="dpad">
-      <div></div>
-      <button class="btn" data-cmd="up">▲</button>
-      <div></div>
-      <button class="btn" data-cmd="left">◀</button>
-      <button class="btn green" data-cmd="ok">OK</button>
-      <button class="btn" data-cmd="right">▶</button>
-      <div></div>
-      <button class="btn" data-cmd="down">▼</button>
-      <div></div>
-    </div>
-
-    <!-- Row 5: Back / Home / Menu / Exit -->
-    <div class="row">
-      <button class="btn small dark" data-cmd="back">⬅</button>
-      <button class="btn small dark" data-cmd="home">⌂</button>
-      <button class="btn small dark" data-cmd="menu">☰</button>
-      <button class="btn small dark" data-cmd="exit">Exit</button>
-    </div>
-
-    <div class="row">
-      <button class="btn small dark" data-cmd="info">Info</button>
-      <button class="btn small dark" data-cmd="guide">Guide</button>
-      <button class="btn small dark" data-cmd="chlist">List</button>
-    </div>
-
-    <div class="row">
-      <button class="btn small dark" data-cmd="play">Play</button>
-      <button class="btn small dark" data-cmd="pause">Pause</button>
-      <button class="btn small dark" data-cmd="subtitle">Sub</button>
-      <button class="btn small dark" data-cmd="voice">Voice</button>
-    </div>
-
-    <div class="row">
-      <button class="btn small colour-btn red" data-cmd="red">R</button>
-      <button class="btn small colour-btn green" data-cmd="green">G</button>
-      <button class="btn small colour-btn yellow" data-cmd="yellow">Y</button>
-      <button class="btn small colour-btn blue" data-cmd="blue">B</button>
-    </div>
-
-    <hr class="divider" />
-
-    <!-- Row 6-8: Numeric pad -->
-    <div class="number-grid">
-      <button class="btn small" data-cmd="1">1</button>
-      <button class="btn small" data-cmd="2">2</button>
-      <button class="btn small" data-cmd="3">3</button>
-      <button class="btn small" data-cmd="4">4</button>
-      <button class="btn small" data-cmd="5">5</button>
-      <button class="btn small" data-cmd="6">6</button>
-      <button class="btn small" data-cmd="7">7</button>
-      <button class="btn small" data-cmd="8">8</button>
-      <button class="btn small" data-cmd="9">9</button>
-      <div></div>
-      <button class="btn small" data-cmd="0">0</button>
-      <div></div>
+    <div id="remote-body">
+      <div class="remote-placeholder">Loading remotes...</div>
     </div>
   </div>
 
@@ -561,6 +500,7 @@
   // ── Token management ────────────────────────────────────────────────
   const TOKEN_KEY    = 'ir_jwt';
   const TOKEN_EMAIL  = 'ir_email';
+  const REMOTE_KEY   = 'ir_remote_id';
   const EXPIRE_DAYS  = 30;
 
   function saveToken(token) {
@@ -610,13 +550,133 @@
   // ── Status panel state (declared early to avoid TDZ from boot()) ────
   var _statusTimer = null;
   var _modalOpen   = false;
+  var _remotes      = [];
+  var _currentRemote = null;
 
   function showRemote(token) {
     document.getElementById('login-screen').style.display = 'none';
     const rs = document.getElementById('remote-screen');
     rs.style.display = 'flex';
     document.getElementById('user-email').textContent = parseEmailFromJwt(token);
+    loadRemotes();
     startStatusPolling();
+  }
+
+  // ── Remote profile loading/rendering ────────────────────────────────
+
+  function escapeHtml(value) {
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function escapeAttr(value) {
+    return escapeHtml(value).replace(/`/g, '&#96;');
+  }
+
+  async function authedFetch(url, options = {}) {
+    const token = loadToken();
+    if (!token) { location.reload(); throw new Error('Not signed in'); }
+    const headers = {
+      ...(options.headers || {}),
+      'Authorization': `Bearer ${token}`,
+    };
+    const res = await fetch(url, { ...options, headers });
+    if (res.status === 401) {
+      localStorage.removeItem(TOKEN_KEY);
+      showToast('Session expired — please sign in again', true);
+      setTimeout(() => location.reload(), 1500);
+    }
+    return res;
+  }
+
+  async function loadRemotes() {
+    const select = document.getElementById('remote-select');
+    const body = document.getElementById('remote-body');
+    try {
+      const res = await authedFetch('/api/remotes');
+      if (!res.ok) throw new Error(`Remote list error ${res.status}`);
+      _remotes = await res.json();
+      if (_remotes.length === 0) throw new Error('No remotes configured');
+
+      select.innerHTML = _remotes.map(r =>
+        `<option value="${escapeAttr(r.id)}">${escapeHtml(r.name)}</option>`
+      ).join('');
+      select.disabled = false;
+
+      const saved = localStorage.getItem(REMOTE_KEY);
+      const selected = _remotes.find(r => r.id === saved) || _remotes[0];
+      select.value = selected.id;
+      await selectRemote(selected.id);
+    } catch (err) {
+      body.innerHTML = `<div class="remote-placeholder">Could not load remotes: ${escapeHtml(err.message)}</div>`;
+      select.disabled = true;
+    }
+  }
+
+  async function selectRemote(remoteId) {
+    const body = document.getElementById('remote-body');
+    body.innerHTML = '<div class="remote-placeholder">Loading remote...</div>';
+    const res = await authedFetch(`/api/remotes/${encodeURIComponent(remoteId)}`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || `Remote error ${res.status}`);
+    }
+    const profile = await res.json();
+    _currentRemote = profile;
+    localStorage.setItem(REMOTE_KEY, profile.id);
+    document.getElementById('remote-select').value = profile.id;
+    document.getElementById('remote-title').textContent = profile.name;
+    document.getElementById('remote-description').textContent = profile.description || '';
+    renderRemote(profile);
+  }
+
+  function renderButton(button) {
+    if (!button) return '<div></div>';
+    return `<button class="${escapeAttr(button.class || 'btn')}" data-cmd="${escapeAttr(button.name)}">${escapeHtml(button.label || button.name)}</button>`;
+  }
+
+  function renderButtonRow(section, baseClass) {
+    const extra = section.class ? ` ${escapeAttr(section.class)}` : '';
+    return `<div class="${baseClass}${extra}">${(section.buttons || []).map(renderButton).join('')}</div>`;
+  }
+
+  function renderSection(section) {
+    switch (section.type) {
+      case 'divider':
+        return '<hr class="divider" />';
+      case 'row':
+        return renderButtonRow(section, 'row');
+      case 'stream-row':
+        return renderButtonRow(section, 'stream-row');
+      case 'number-grid':
+        return renderButtonRow(section, 'number-grid');
+      case 'control-grid':
+        return `<div class="control-grid">${(section.columns || []).map(column =>
+          `<div class="stack">${column.map(renderButton).join('')}</div>`
+        ).join('')}</div>`;
+      case 'dpad': {
+        const b = section.buttons || {};
+        return `<div class="dpad">
+          <div></div>${renderButton(b.up)}<div></div>
+          ${renderButton(b.left)}${renderButton(b.ok)}${renderButton(b.right)}
+          <div></div>${renderButton(b.down)}<div></div>
+        </div>`;
+      }
+      default:
+        return '';
+    }
+  }
+
+  function renderRemote(profile) {
+    const body = document.getElementById('remote-body');
+    const sections = profile.layout || [];
+    body.innerHTML = sections.length
+      ? sections.map(renderSection).join('')
+      : '<div class="remote-placeholder">No buttons configured for this remote yet.</div>';
   }
 
   // ── Status panel polling ────────────────────────────────────────────
@@ -705,9 +765,9 @@
       ul.innerHTML = hist.map(h => `
         <li>
           <span class="h-time">${fmtTime(h.queued_at)}</span>
-          <span class="h-name">${h.name || '?'}</span>
-          <span class="h-proto ${(h.protocol||'').toLowerCase()}">${h.protocol || '?'}</span>
-          <span class="h-status ${h.status||''}">${fmtCode(h)} · ${h.status||'queued'}</span>
+          <span class="h-name">${escapeHtml(h.remote_name ? `${h.remote_name}: ${h.name || '?'}` : (h.name || '?'))}</span>
+          <span class="h-proto ${escapeAttr((h.protocol||'').toLowerCase())}">${escapeHtml(h.protocol || '?')}</span>
+          <span class="h-status ${escapeAttr(h.status||'')}">${fmtCode(h)} · ${escapeHtml(h.status||'queued')}</span>
         </li>
       `).join('');
     } catch (err) {
@@ -733,6 +793,15 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('remote-select').addEventListener('change', async (e) => {
+      try {
+        await selectRemote(e.target.value);
+        showToast(`Remote: ${_currentRemote.name}`);
+      } catch (err) {
+        showToast(`Remote error: ${err.message}`, true);
+      }
+    });
+
     document.getElementById('status-pill').addEventListener('click', openStatusModal);
     document.getElementById('status-close').addEventListener('click', closeStatusModal);
     document.getElementById('status-modal').addEventListener('click', (e) => {
@@ -753,9 +822,9 @@
       }
       if (!confirm(`Fire ${command.toString(16)} at addresses 0x00–0xFF (256 frames)?`)) return;
       try {
-        const res = await fetch('/api/command/sweep', {
+        const res = await authedFetch('/api/command/sweep', {
           method:  'POST',
-          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json' },
           body:    JSON.stringify({ command }),
         });
         if (!res.ok) {
@@ -781,9 +850,13 @@
     if (!token) { location.reload(); return; }
 
     try {
-      const res = await fetch(`/api/command/button/${cmd}`, {
+      const remoteId = _currentRemote?.id || document.getElementById('remote-select').value;
+      if (!remoteId) {
+        showToast('No remote selected', true);
+        return;
+      }
+      const res = await authedFetch(`/api/remotes/${encodeURIComponent(remoteId)}/command/button/${encodeURIComponent(cmd)}`, {
         method:  'POST',
-        headers: { 'Authorization': `Bearer ${token}` },
       });
 
       if (res.status === 401) {
@@ -801,7 +874,7 @@
       // Visual feedback
       btn.classList.add('sent');
       setTimeout(() => btn.classList.remove('sent'), 300);
-      showToast(`Sent: ${cmd}`);
+      showToast(`Sent: ${_currentRemote?.name || 'Remote'}: ${cmd}`);
       refreshStatus();
     } catch (err) {
       showToast(`Network error: ${err.message}`, true);

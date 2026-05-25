@@ -1,18 +1,22 @@
 """
-Hisense IR Remote — FastAPI control server.
+Universal IR Remote — FastAPI control server.
 
 Endpoints (user-facing, require Google JWT):
-  GET  /                         → serve web GUI
-  GET  /api/buttons              → list all Hisense button definitions
-  POST /api/command/button/{name}→ queue a named Hisense button press
-  POST /api/command/raw          → queue a raw NEC/RC5/Sony command
-  GET  /api/status               → queue length + last 20 history entries
-  GET  /auth/login               → start Google OAuth2 flow
-  GET  /auth/callback            → Google OAuth2 callback → issues JWT
+  GET  /                          -> serve web GUI
+  GET  /api/remotes               -> list configured remote profiles
+  GET  /api/remotes/{remote_id}   -> get one remote profile + layout
+  GET  /api/buttons               -> list button definitions for one profile
+  POST /api/remotes/{remote_id}/command/button/{name}
+                                   -> queue a named profile button press
+  POST /api/command/button/{name} -> legacy default-profile button press
+  POST /api/command/raw           -> queue a raw NEC/RC5/Sony command
+  GET  /api/status                -> queue length + last 20 history entries
+  GET  /auth/login                -> start Google OAuth2 flow
+  GET  /auth/callback             -> Google OAuth2 callback -> issues JWT
 
 Endpoints (Pico device, require PICO_DEVICE_TOKEN):
-  GET  /api/next-command         → dequeue next pending command (or null)
-  POST /api/ack/{cmd_id}         → mark command as transmitted
+  GET  /api/next-command          -> dequeue next pending command (or null)
+  POST /api/ack/{cmd_id}          -> mark command as transmitted
 
 Configuration via .env (see .env.example):
   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SECRET_KEY, PICO_DEVICE_TOKEN
@@ -31,7 +35,13 @@ from authlib.integrations.starlette_client import OAuth
 from starlette.middleware.sessions import SessionMiddleware
 from jose import JWTError, jwt
 
-from hisense_codes import all_buttons, get_command
+from remote_profiles import (
+    all_buttons,
+    all_remotes,
+    default_remote_id,
+    get_command,
+    get_remote_profile,
+)
 
 load_dotenv()
 
@@ -46,7 +56,7 @@ _JWT_EXPIRE_DAYS      = 30
 
 # ── App + middleware ───────────────────────────────────────────────────────────
 
-app = FastAPI(title="Hisense IR Remote Server")
+app = FastAPI(title="Universal IR Remote Server")
 app.add_middleware(SessionMiddleware, secret_key=_SECRET_KEY)
 
 # ── Google OAuth2 ─────────────────────────────────────────────────────────────
@@ -158,30 +168,72 @@ async def healthz():
 
 
 @app.get("/api/buttons")
-async def list_buttons(_user: dict = Depends(_require_user)):
-    """Return all Hisense button definitions."""
-    return all_buttons()
+async def list_buttons(remote: str = default_remote_id(), _user: dict = Depends(_require_user)):
+    """Return all button definitions for one remote profile.
+
+    The default preserves the original single-Hisense-remote API.
+    """
+    buttons = all_buttons(remote)
+    if buttons is None:
+        raise HTTPException(status_code=404, detail=f"Unknown remote: '{remote}'")
+    return buttons
 
 
-@app.post("/api/command/button/{name}", status_code=202)
-async def send_button(name: str, _user: dict = Depends(_require_user)):
-    """Queue a named Hisense button press."""
-    cmd_def = get_command(name)
+@app.get("/api/remotes")
+async def list_remotes(_user: dict = Depends(_require_user)):
+    """Return all configured remote profiles."""
+    return all_remotes()
+
+
+@app.get("/api/remotes/{remote_id}")
+async def get_remote(remote_id: str, _user: dict = Depends(_require_user)):
+    """Return one remote profile including its phone UI layout."""
+    profile = get_remote_profile(remote_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail=f"Unknown remote: '{remote_id}'")
+    buttons = all_buttons(remote_id)
+    profile["button_defs"] = buttons or []
+    return profile
+
+
+def _queue_button(remote_id: str, name: str, user: dict) -> dict:
+    profile = get_remote_profile(remote_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail=f"Unknown remote: '{remote_id}'")
+
+    cmd_def = get_command(remote_id, name)
     if cmd_def is None:
-        raise HTTPException(status_code=404, detail=f"Unknown button: '{name}'")
+        raise HTTPException(status_code=404, detail=f"Unknown button for {profile['name']}: '{name}'")
 
     cmd_id = str(uuid.uuid4())
     cmd = {
         "id":        cmd_id,
         "name":      name,
+        "remote":    remote_id,
+        "remote_name": profile["name"],
         "status":    "queued",
         "queued_at": datetime.now(tz=timezone.utc).isoformat(),
-        "queued_by": _user["sub"],
+        "queued_by": user["sub"],
         **cmd_def,
     }
     _queue.append(cmd)
     _history[cmd_id] = cmd
     return {"id": cmd_id, "status": "queued"}
+
+
+@app.post("/api/remotes/{remote_id}/command/button/{name}", status_code=202)
+async def send_remote_button(remote_id: str, name: str, _user: dict = Depends(_require_user)):
+    """Queue a named button press for a selected remote profile."""
+    return _queue_button(remote_id, name, _user)
+
+
+@app.post("/api/command/button/{name}", status_code=202)
+async def send_button(name: str, _user: dict = Depends(_require_user)):
+    """Queue a named button press on the default remote profile.
+
+    Kept for compatibility with the original single-remote web UI/API.
+    """
+    return _queue_button(default_remote_id(), name, _user)
 
 
 @app.post("/api/command/raw", status_code=202)
@@ -201,6 +253,8 @@ async def send_raw(request: Request, _user: dict = Depends(_require_user)):
     cmd = {
         "id":        cmd_id,
         "name":      body.get("name", "raw"),
+        "remote":    body.get("remote", "raw"),
+        "remote_name": body.get("remote_name", "Raw command"),
         "status":    "queued",
         "queued_at": datetime.now(tz=timezone.utc).isoformat(),
         "queued_by": _user["sub"],
@@ -234,6 +288,8 @@ async def send_sweep(request: Request, _user: dict = Depends(_require_user)):
         cmd = {
             "id":        cmd_id,
             "name":      f"sweep addr=0x{addr:02X} cmd=0x{command:02X}",
+            "remote":    "diagnostic",
+            "remote_name": "NEC sweep",
             "protocol":  "nec",
             "address":   addr,
             "command":   command,
@@ -281,12 +337,14 @@ async def ack_command(cmd_id: str, request: Request, _auth: bool = Depends(_requ
 
 # ── Static / SPA ──────────────────────────────────────────────────────────────
 
-app.mount("/static", StaticFiles(directory="static"), name="static")
+_STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
+
+app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
 
 
 @app.get("/", response_class=HTMLResponse)
 async def root():
-    with open(os.path.join(os.path.dirname(__file__), "static", "index.html")) as fh:
+    with open(os.path.join(_STATIC_DIR, "index.html")) as fh:
         return HTMLResponse(
             fh.read(),
             headers={
@@ -296,5 +354,5 @@ async def root():
             },
         )
 async def serve_gui():
-    with open(os.path.join(os.path.dirname(__file__), "static", "index.html")) as fh:
+    with open(os.path.join(_STATIC_DIR, "index.html")) as fh:
         return HTMLResponse(fh.read())

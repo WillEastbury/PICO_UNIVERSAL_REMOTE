@@ -1,6 +1,6 @@
 # PICO_UNIVERSAL_REMOTE
 
-A phone-first web remote for controlling a Hisense TV over infrared with a Raspberry Pi Pico 2 W and a Grove IR transmitter.
+A phone-first web remote for controlling multiple IR devices with a Raspberry Pi Pico W/Pico 2 W and a Grove IR transmitter.
 
 The deployed system is:
 
@@ -8,7 +8,7 @@ The deployed system is:
 Phone browser -> Google SSO -> FastAPI server -> Pico HTTP poller -> Grove IR TX -> TV
 ```
 
-The project started from Seeed's Arduino IR reference library and now contains a MicroPython IR transmitter, a FastAPI control server, an AKS deployment, and a live-captured Hisense 85A6NTUK command table.
+The project started from Seeed's Arduino IR reference library and now contains a MicroPython IR transmitter, a FastAPI control server, an AKS deployment, a multi-remote profile registry, and a live-captured Hisense 85A6NTUK command table.
 
 ## What we built
 
@@ -19,6 +19,7 @@ The project started from Seeed's Arduino IR reference library and now contains a
 - Added a Pico polling client that fetches queued commands from the server and acknowledges transmission.
 - Worked around MicroPython RP2350 DNS issues by adding a raw UDP DNS resolver and optional static `SERVER_IP`.
 - Built a FastAPI server with Google OAuth for users and a static bearer token for the Pico.
+- Added server-side remote profiles so one Pico transmitter can trigger multiple code sets from the same web UI.
 - Deployed the server to AKS behind `https://homeremote.wavefunctionlabs.com`.
 - Captured the original Hisense remote with a Grove IR receiver on GP27/A1 and replaced guessed codes with verified NECx codes.
 - Added a reusable labelled capture tool at `pico/scripts/ircapture_labelled.py`.
@@ -47,6 +48,7 @@ PICO_UNIVERSAL_REMOTE/
 |   `-- wifi_config.example.py
 |-- server/                 FastAPI app and static web remote
 |   |-- hisense_codes.py    Live-captured Hisense command table
+|   |-- remote_profiles.py  Remote registry, metadata, and UI layouts
 |   |-- server.py           API, OAuth, queue, status
 |   `-- static/index.html   Phone-first remote UI
 `-- sources_upstream/       Seeed Arduino IR reference library
@@ -79,7 +81,30 @@ Notable captured buttons:
 | Voice | `0xBF00` | `0xD5` |
 | Subtitle | `0xBF00` | `0x1F` |
 
-All commands are defined in `server/hisense_codes.py`.
+The Hisense commands are defined in `server/hisense_codes.py` and exposed to the web app through `server/remote_profiles.py`.
+
+## Multi-remote profiles
+
+The server supports multiple named remote profiles. The web UI loads `/api/remotes`, lets you choose a remote, then sends button presses to:
+
+```text
+POST /api/remotes/{remote_id}/command/button/{button_name}
+```
+
+The original endpoint still works for old clients and maps to the default profile:
+
+```text
+POST /api/command/button/{button_name}
+```
+
+To add another remote:
+
+1. Capture its buttons with `pico\scripts\ircapture_labelled.py` or another IR decoder.
+2. Add a new profile entry to `server\remote_profiles.py`.
+3. Give each button a resolved command payload, for example NEC `{ "protocol": "nec", "address": 0x1234, "command": 0x56 }`, RC5 `{ "protocol": "rc5", "address": 0, "command": 12 }`, or Sony `{ "protocol": "sony", "data": 0xA90, "bits": 12 }`.
+4. Add a `layout` describing the phone buttons to render for that profile.
+
+The Pico firmware does not need to change when a new profile is added, as long as the profile uses a protocol supported by `pico\ir\`.
 
 ## Server setup
 
@@ -180,6 +205,7 @@ Expected response:
 
 - `sources_upstream/` is reference-only and is not deployed.
 - The server records an ACK when the Pico transmits; it cannot prove the TV received the IR burst.
-- The web UI posts named button commands to `/api/command/button/{name}`.
+- The web UI posts named button commands to `/api/remotes/{remote_id}/command/button/{name}`.
+- `/api/command/button/{name}` is kept as a default-remote compatibility endpoint.
 - The Pico polls `/api/next-command` and ACKs `/api/ack/{id}`.
 - The labelled capture script is deliberately ASCII-only so it works cleanly through `mpremote` on Windows.
