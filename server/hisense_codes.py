@@ -27,6 +27,10 @@ SPECIAL: dict[str, dict] = {
     "nowtv":  {"protocol": "nec", "address": 0xBA00, "command": 0x0F},
     "freely": {"protocol": "nec", "address": 0xBA00, "command": 0x4F},
     "kid":    {"protocol": "nec", "address": 0xBA00, "command": 0x25},
+    # Not present on the original remote, so these are unconfirmed VIDAA app
+    # hotkey candidates to test on the TV.
+    "iplayer": {"protocol": "nec", "address": 0xBA00, "command": 0x1D},
+    "itvx":    {"protocol": "nec", "address": 0xBA00, "command": 0x1F},
 }
 
 # Map of button name → NEC command byte (all on address 0xBF00 unless in SPECIAL).
@@ -96,6 +100,8 @@ HISENSE_COMMANDS: dict[str, int] = {
     "nowtv":        0x0F,   # CONFIRMED
     "freely":       0x4F,   # CONFIRMED
     "kid":          0x25,   # CONFIRMED
+    "iplayer":      0x1D,   # EXPERIMENTAL: no matching button on original remote
+    "itvx":         0x1F,   # EXPERIMENTAL: no matching button on original remote
 
     # ── Colour buttons ─────────────────────────────────────────────────
     "red":          0x52,   # CONFIRMED

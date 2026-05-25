@@ -23,7 +23,7 @@ The project started from Seeed's Arduino IR reference library and now contains a
 - Captured the original Hisense remote with a Grove IR receiver on GP27/A1 and replaced guessed codes with verified NECx codes.
 - Added a reusable labelled capture tool at `pico/scripts/ircapture_labelled.py`.
 - Reworked the web UI into a phone-first layout that uses screen width efficiently and avoids the non-rendering power glyph.
-- Removed non-working ITVX, iPlayer, and Spotify buttons.
+- Removed the non-working Spotify button and added experimental ITVX/iPlayer direct-launch candidates for testing.
 
 ## Hardware
 
@@ -75,11 +75,13 @@ Notable captured buttons:
 | NOW | `0xBA00` | `0x0F` |
 | Freely | `0xBA00` | `0x4F` |
 | KID | `0xBA00` | `0x25` |
+| iPlayer | `0xBA00` | `0x1D` experimental |
+| ITVX | `0xBA00` | `0x1F` experimental |
 | Rakuten | `0xBF00` | `0xD9` |
 | Voice | `0xBF00` | `0xD5` |
 | Subtitle | `0xBF00` | `0x1F` |
 
-All commands are defined in `server/hisense_codes.py`.
+All commands are defined in `server/hisense_codes.py`. ITVX and iPlayer were not present on the original remote, so their entries are unverified VIDAA app-hotkey candidates rather than captured codes.
 
 ## Server setup
 
