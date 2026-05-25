@@ -43,7 +43,7 @@ class NECSender:
         Args:
             address:  device address.  If ≤ 0xFF, NEC1 frame (addr | ~addr | cmd | ~cmd).
                       If > 0xFF, NEC-extended frame (addr_low | addr_high | cmd | ~cmd).
-                      For Hisense A6N TVs use 0x00BF.
+                      For Hisense A6N TVs use 0xBF00.
             command:  8-bit command byte
             repeats:  how many full frames to send (for held buttons use send_repeat)
         """

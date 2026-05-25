@@ -1,154 +1,185 @@
-# grove_remote_pico
+# PICO_UNIVERSAL_REMOTE
 
-Control a Hisense TV via IR using a **Raspberry Pi Pico 2 W** + Grove Shield + Grove IR transmitter, driven by a Python web server with Google SSO.
+A phone-first web remote for controlling a Hisense TV over infrared with a Raspberry Pi Pico 2 W and a Grove IR transmitter.
 
+The deployed system is:
+
+```text
+Phone browser -> Google SSO -> FastAPI server -> Pico HTTP poller -> Grove IR TX -> TV
 ```
-Browser → Google SSO → FastAPI server → (HTTP poll) → Pico 2 W → Grove IR TX → Hisense TV
-```
 
----
+The project started from Seeed's Arduino IR reference library and now contains a MicroPython IR transmitter, a FastAPI control server, an AKS deployment, and a live-captured Hisense 85A6NTUK command table.
+
+## What we built
+
+- Created a Pico-based IR remote service with a browser UI and Google sign-in.
+- Pulled `Seeed-Studio/Seeed_Arduino_IR` into `sources_upstream/` as protocol reference material.
+- Ported NEC, NEC-extended, RC5, and Sony SIRC senders to MicroPython.
+- Tuned the Grove IR transmitter on Pico GP26/A0 to 50% duty for reliable TV reception.
+- Added a Pico polling client that fetches queued commands from the server and acknowledges transmission.
+- Worked around MicroPython RP2350 DNS issues by adding a raw UDP DNS resolver and optional static `SERVER_IP`.
+- Built a FastAPI server with Google OAuth for users and a static bearer token for the Pico.
+- Deployed the server to AKS behind `https://homeremote.wavefunctionlabs.com`.
+- Captured the original Hisense remote with a Grove IR receiver on GP27/A1 and replaced guessed codes with verified NECx codes.
+- Added a reusable labelled capture tool at `pico/scripts/ircapture_labelled.py`.
+- Reworked the web UI into a phone-first layout that uses screen width efficiently and avoids the non-rendering power glyph.
+- Removed non-working ITVX, iPlayer, and Spotify buttons.
 
 ## Hardware
 
-| Part | Notes |
+| Part | Purpose |
 |---|---|
-| Raspberry Pi Pico 2 W | RP2350, onboard WiFi |
-| Grove Shield for Pi Pico | https://wiki.seeedstudio.com/Grove_Shield_for_Pi_Pico_V1.0/ |
-| Grove IR Transmitter (v1.2) | Plug into **port A0** on the shield |
-
-The Grove Shield A0 connector maps to **GP26** on the Pico.  The IR transmitter module has its own driver transistor, so GP26 drives it safely via PWM.
-
----
+| Raspberry Pi Pico 2 W | WiFi-connected MicroPython IR bridge |
+| Grove Shield for Pi Pico | Simple Grove connector breakout |
+| Grove Infrared Transmitter v1.2 | IR output, connected to A0 / GP26 |
+| Grove Infrared Receiver | Optional capture/debug tool, connected to A1 / GP27 |
 
 ## Project layout
 
-```
-grove_remote_pico/
-├── sources_upstream/       Seeed Arduino IR library (reference, not deployed)
-├── pico/                   MicroPython firmware for the Pico 2 W
-│   ├── ir/
-│   │   ├── ir_tx.py        PWM carrier driver (GP26, 33% duty)
-│   │   ├── nec.py          NEC protocol  (38 kHz) — most Hisense TVs
-│   │   ├── rc5.py          RC5 protocol  (36 kHz) — Philips / some older TVs
-│   │   └── sony.py         Sony SIRC     (40 kHz)
-│   ├── wifi_config.py      ← copy and fill in before flashing
-│   ├── client.py           HTTP polling client
-│   └── main.py             Entry point
-└── server/
-    ├── server.py           FastAPI control server
-    ├── hisense_codes.py    NEC code table (model-specific, see note below)
-    ├── requirements.txt
-    ├── .env.example        ← copy to .env and fill in
-    └── static/
-        └── index.html      Web remote GUI (Google SSO, no build step)
+```text
+PICO_UNIVERSAL_REMOTE/
+|-- k8s/                    AKS manifests and Kaniko build job
+|-- pico/                   MicroPython code copied to the Pico
+|   |-- ir/                 IR transmitter + protocol encoders
+|   |-- scripts/            Capture/learning utilities
+|   |-- client.py           Polls server and transmits commands
+|   |-- main.py             WiFi connect + resilient poll loop
+|   `-- wifi_config.example.py
+|-- server/                 FastAPI app and static web remote
+|   |-- hisense_codes.py    Live-captured Hisense command table
+|   |-- server.py           API, OAuth, queue, status
+|   `-- static/index.html   Phone-first remote UI
+`-- sources_upstream/       Seeed Arduino IR reference library
 ```
 
----
+## Captured Hisense protocol
 
-## IR protocol port
+The Hisense 85A6NTUK remote captured in this project uses NEC-extended (NECx), not the older common Hisense NEC1 address.
 
-Timing constants are ported directly from the upstream [Seeed_Arduino_IR](https://github.com/Seeed-Studio/Seeed_Arduino_IR) (IRLib2) C++ library:
+- Main address: `0xBF00`
+- Secondary app-launch address: `0xBA00`
+- Frame format: `addr_low | addr_high | command | ~command`
+- Carrier: 38 kHz
 
-| Protocol | Source file | Carrier | Key timings |
-|---|---|---|---|
-| NEC | `IRLib_P01_NEC.h` | 38 kHz | header 9024/4512 µs, bit 564 µs |
-| RC5 | `IRLib_P03_RC5.h` | 36 kHz | T1 = 889 µs, Manchester encoding |
-| Sony SIRC | `IRLib_P02_Sony.h` | 40 kHz | header 2400/600 µs, sent ×3 |
+Notable captured buttons:
 
----
+| Button | Address | Command |
+|---|---:|---:|
+| Power | `0xBF00` | `0x0D` |
+| Source | `0xBF00` | `0x12` |
+| Netflix | `0xBF00` | `0x2D` |
+| Prime Video | `0xBF00` | `0xBB` |
+| Disney+ | `0xBF00` | `0x6A` |
+| YouTube | `0xBF00` | `0xAA` |
+| VIDAA | `0xBA00` | `0x49` |
+| NOW | `0xBA00` | `0x0F` |
+| Freely | `0xBA00` | `0x4F` |
+| KID | `0xBA00` | `0x25` |
+| Rakuten | `0xBF00` | `0xD9` |
+| Voice | `0xBF00` | `0xD5` |
+| Subtitle | `0xBF00` | `0x1F` |
 
-## Hisense IR codes ⚠️
+All commands are defined in `server/hisense_codes.py`.
 
-**These codes are defaults for common Hisense Smart TV remotes (EN2A27H / EN-83801 series) and may not match your model.**
+## Server setup
 
-If a button does not respond:
-1. Point your original Hisense remote at a **smartphone front camera** and press the button — you will see a white flash if the camera doesn't filter IR.
-2. Use an IR learning app (e.g. "IR Remote" on Android / iOS) to capture the raw NEC code.
-3. The 32-bit NEC code breaks down as: `address(8) | ~address(8) | command(8) | ~command(8)`.  The command byte for your button is byte 3 (bits 16–23).
-4. Update `HISENSE_COMMANDS` in `server/hisense_codes.py` and restart the server.
+Create server secrets from the example file:
 
----
-
-## Setup
-
-### 1 — Google OAuth2 credentials
-
-1. Go to [Google Cloud Console](https://console.cloud.google.com/) → APIs & Services → Credentials → Create OAuth 2.0 Client ID.
-2. Application type: **Web application**.
-3. Authorised redirect URI: `http://localhost:8000/auth/callback` (add your LAN IP too if needed, e.g. `http://192.168.1.100:8000/auth/callback`).
-4. Copy Client ID and Secret.
-
-### 2 — Server
-
-```bash
+```powershell
 cd server
-cp .env.example .env
-# Edit .env: fill in GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SECRET_KEY, PICO_DEVICE_TOKEN
-pip install -r requirements.txt
-uvicorn server:app --host 0.0.0.0 --port 8000
+Copy-Item .env.example .env
 ```
 
-Open `http://localhost:8000` in a browser.
+Fill in:
 
-### 3 — Pico 2 W firmware
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
+- `SECRET_KEY`
+- `PICO_DEVICE_TOKEN`
 
-Install [MicroPython for Pico 2 W](https://micropython.org/download/RPI_PICO2_W/) (≥ 1.24).
+Run locally:
 
-```bash
-# Using mpremote or Thonny — copy the whole pico/ directory to the Pico
-cp pico/wifi_config.py /tmp/wifi_config.py
-# Edit /tmp/wifi_config.py: SSID, PASSWORD, SERVER_URL, DEVICE_TOKEN
+```powershell
+cd server
+python -m pip install -r requirements.txt
+python -m uvicorn server:app --host 0.0.0.0 --port 8000
 ```
 
-Files to flash onto the Pico (maintaining the directory structure):
+Open `http://localhost:8000`.
 
-```
-/                       ← Pico root
-├── main.py
-├── client.py
-├── wifi_config.py      ← your edited copy
-└── ir/
-    ├── __init__.py
-    ├── ir_tx.py
-    ├── nec.py
-    ├── rc5.py
-    └── sony.py
+## Pico setup
+
+Install MicroPython for Raspberry Pi Pico 2 W, then create a local config file:
+
+```powershell
+Copy-Item pico\wifi_config.example.py pico\wifi_config.py
 ```
 
-With [mpremote](https://docs.micropython.org/en/latest/reference/mpremote.html):
+Edit `pico\wifi_config.py` with WiFi settings, `SERVER_URL`, optional `SERVER_IP`, and the same `PICO_DEVICE_TOKEN` used by the server.
 
-```bash
-mpremote connect auto cp pico/main.py   :main.py
-mpremote connect auto cp pico/client.py :client.py
-mpremote connect auto cp /tmp/wifi_config.py :wifi_config.py
-mpremote connect auto mkdir :ir
-mpremote connect auto cp pico/ir/__init__.py :ir/__init__.py
-mpremote connect auto cp pico/ir/ir_tx.py    :ir/ir_tx.py
-mpremote connect auto cp pico/ir/nec.py      :ir/nec.py
-mpremote connect auto cp pico/ir/rc5.py      :ir/rc5.py
-mpremote connect auto cp pico/ir/sony.py     :ir/sony.py
+Copy firmware to the Pico:
+
+```powershell
+mpremote mkdir :ir
+mpremote cp pico\main.py :main.py
+mpremote cp pico\client.py :client.py
+mpremote cp pico\wifi_config.py :wifi_config.py
+mpremote cp pico\ir\__init__.py :ir\__init__.py
+mpremote cp pico\ir\ir_tx.py :ir\ir_tx.py
+mpremote cp pico\ir\nec.py :ir\nec.py
+mpremote cp pico\ir\rc5.py :ir\rc5.py
+mpremote cp pico\ir\sony.py :ir\sony.py
+mpremote reset
 ```
 
-### 4 — Use it
+`pico/wifi_config.py` is intentionally ignored by Git because it contains local WiFi credentials and the Pico device token.
 
-1. Open `http://<server-ip>:8000` in a browser.
-2. Sign in with Google.
-3. Press any button on the remote GUI — the command queues on the server and the Pico transmits it within ≤ 200 ms.
+## Capturing more buttons
 
----
+Connect a Grove IR receiver to A1 / GP27, place the original remote 10-30 cm from the receiver, then run:
 
-## Updating upstream IR codes
-
-```bash
-cd grove_remote_pico
-git subtree pull --prefix=sources_upstream upstream/master --squash
+```powershell
+mpremote run pico\scripts\ircapture_labelled.py
 ```
 
----
+The script prints `PRESS <button>` prompts and emits decoded NEC/NECx lines such as:
 
-## Architecture notes
+```text
+GOT netflix NECX addr=0xBF00 cmd=0x2D
+```
 
-- **Pico polls** the server every 200 ms (slows to 1 s when idle) — avoids WebSocket complexity on MicroPython.
-- **Two separate auth layers**: Google JWT (30-day, cached in `localStorage`) for the browser; static bearer token for the Pico device.
-- **ACK = "transmitted"** — the server records that the Pico sent the IR burst; it does not confirm the TV received it.
-- The `mark()`/`space()` abstraction in `ir_tx.py` allows swapping PWM for a PIO state machine (for more precise timing) without changing any protocol code.
+Update `server/hisense_codes.py` with any newly captured command.
+
+## AKS deployment
+
+The included manifests deploy the FastAPI server to the `ir-remote` namespace. The checked-in secret manifest is a placeholder; apply real secrets separately.
+
+Build and roll out:
+
+```powershell
+kubectl delete job kaniko-build -n ir-remote --ignore-not-found
+kubectl apply -f k8s\kaniko-build-job.yaml
+kubectl wait --for=condition=Complete job/kaniko-build -n ir-remote --timeout=240s
+kubectl rollout restart deployment/ir-remote-server -n ir-remote
+kubectl rollout status deployment/ir-remote-server -n ir-remote --timeout=180s
+```
+
+Health check:
+
+```powershell
+curl https://homeremote.wavefunctionlabs.com/healthz
+```
+
+Expected response:
+
+```json
+{"ok":true}
+```
+
+## Notes
+
+- `sources_upstream/` is reference-only and is not deployed.
+- The server records an ACK when the Pico transmits; it cannot prove the TV received the IR burst.
+- The web UI posts named button commands to `/api/command/button/{name}`.
+- The Pico polls `/api/next-command` and ACKs `/api/ack/{id}`.
+- The labelled capture script is deliberately ASCII-only so it works cleanly through `mpremote` on Windows.

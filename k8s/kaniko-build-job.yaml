@@ -15,7 +15,7 @@ spec:
         - name: kaniko
           image: gcr.io/kaniko-project/executor:latest
           args:
-            - "--context=git://github.com/WillEastbury/grove_remote_pico"
+            - "--context=git://github.com/WillEastbury/PICO_UNIVERSAL_REMOTE"
             - "--context-sub-path=server"
             - "--dockerfile=Dockerfile"
             - "--destination=tileforgeacr.azurecr.io/grove-ir-remote:latest"
